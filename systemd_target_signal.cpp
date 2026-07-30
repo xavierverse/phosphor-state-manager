@@ -2,6 +2,8 @@
 
 #include "utils.hpp"
 
+#include <fnmatch.h>
+
 #include <phosphor-logging/elog-errors.hpp>
 #include <phosphor-logging/lg2.hpp>
 #include <sdbusplus/exception.hpp>
@@ -78,13 +80,17 @@ void SystemdTargetLogging::logError(const std::string& errorLog,
 std::string SystemdTargetLogging::processError(const std::string& unit,
                                                const std::string& result)
 {
-    auto targetEntry = this->targetData.find(unit);
-    if (targetEntry != this->targetData.end())
+    for (const auto& [pattern, target] : this->targetData)
     {
+        if (fnmatch(pattern.c_str(), unit.c_str(), 0) != 0)
+        {
+            continue;
+        }
+
         // Check if its result matches any of our monitored errors
-        if (std::find(targetEntry->second.errorsToMonitor.begin(),
-                      targetEntry->second.errorsToMonitor.end(), result) !=
-            targetEntry->second.errorsToMonitor.end())
+        if (std::find(target.errorsToMonitor.begin(),
+                      target.errorsToMonitor.end(), result) !=
+            target.errorsToMonitor.end())
         {
             info(
                 "Monitored systemd unit has hit an error, unit:{UNIT}, result:{RESULT}",
@@ -92,14 +98,19 @@ std::string SystemdTargetLogging::processError(const std::string& unit,
 
             // Generate a BMC dump when a monitored target fails
             utils::createBmcDump(this->bus);
-            return (targetEntry->second.errorToLog);
+
+            return (target.errorToLog);
         }
     }
 
     // Check if it's in our list of services to monitor
-    if (std::find(this->serviceData.begin(), this->serviceData.end(), unit) !=
-        this->serviceData.end())
+    for (const auto& pattern : this->serviceData)
     {
+        if (fnmatch(pattern.c_str(), unit.c_str(), 0) != 0)
+        {
+            continue;
+        }
+
         if (result == "failed")
         {
             info(
