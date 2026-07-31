@@ -46,3 +46,65 @@ TEST(TargetSignalData, BasicPaths)
     EXPECT_EQ(errorToLog,
               "xyz.openbmc_project.State.Chassis.Error.PowerOnTargetFailure");
 }
+
+TEST(TargetSignalData, WildcardTargetMatchesInstance)
+{
+    TargetErrorData targetData = {
+        {"obmc-chassis-poweron@*.target",
+         {"xyz.openbmc_project.State.Chassis.Error.PowerOnTargetFailure",
+          {"timeout", "failed"}}}};
+    ServiceMonitorData serviceData = {};
+
+    auto bus = sdbusplus::bus::new_default();
+    auto event = sdeventplus::Event::get_default();
+    bus.attach_event(event.get(), SD_EVENT_PRIORITY_NORMAL);
+
+    phosphor::state::manager::SystemdTargetLogging targetMon(
+        targetData, serviceData, bus);
+
+    auto errorToLog =
+        targetMon.processError("obmc-chassis-poweron@3.target", "failed");
+
+    EXPECT_EQ(errorToLog,
+              "xyz.openbmc_project.State.Chassis.Error.PowerOnTargetFailure");
+}
+
+TEST(TargetSignalData, ExactServiceMatchesInstance)
+{
+    TargetErrorData targetData = {};
+    ServiceMonitorData serviceData = {
+        "xyz.openbmc_project.State.Chassis@0.service"};
+
+    auto bus = sdbusplus::bus::new_default();
+    auto event = sdeventplus::Event::get_default();
+    bus.attach_event(event.get(), SD_EVENT_PRIORITY_NORMAL);
+
+    phosphor::state::manager::SystemdTargetLogging targetMon(
+        targetData, serviceData, bus);
+
+    auto errorToLog = targetMon.processError(
+        "xyz.openbmc_project.State.Chassis@0.service", "failed");
+
+    EXPECT_EQ(errorToLog,
+              "xyz.openbmc_project.State.Error.CriticalServiceFailure");
+}
+
+TEST(TargetSignalData, WildcardServiceMatchesInstance)
+{
+    TargetErrorData targetData = {};
+    ServiceMonitorData serviceData = {
+        "xyz.openbmc_project.State.Chassis@*.service"};
+
+    auto bus = sdbusplus::bus::new_default();
+    auto event = sdeventplus::Event::get_default();
+    bus.attach_event(event.get(), SD_EVENT_PRIORITY_NORMAL);
+
+    phosphor::state::manager::SystemdTargetLogging targetMon(
+        targetData, serviceData, bus);
+
+    auto errorToLog = targetMon.processError(
+        "xyz.openbmc_project.State.Chassis@7.service", "failed");
+
+    EXPECT_EQ(errorToLog,
+              "xyz.openbmc_project.State.Error.CriticalServiceFailure");
+}
